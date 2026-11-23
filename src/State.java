@@ -1,0 +1,3 @@
+public enum State {
+    NEW, READY, RUNNING, SUSPENDED, TERMINATED
+}

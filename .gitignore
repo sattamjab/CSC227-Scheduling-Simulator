@@ -1,0 +1,15 @@
+# Build output
+out/
+bin/
+*.class
+
+# Submission archive
+*.zip
+
+# IDE and OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
