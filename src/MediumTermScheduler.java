@@ -38,6 +38,11 @@ public class MediumTermScheduler implements Runnable {
                     victim = p;
                 }
             }
+            // Guard A: never swap out the only process in memory (e.g. a 2048 MB job).
+            // It would free memory nobody can use, and it could never come back (deadlock).
+            if (victim.getMemoryRequired() >= data.getMemoryUsed()) {
+                return;
+            }
             double before = data.getMemoryUtilization();
             if (!data.suspend(victim)) {
                 return;
@@ -53,7 +58,9 @@ public class MediumTermScheduler implements Runnable {
         ArrayList<PCB> suspended = data.getSuspendSnapshot();
         for (PCB p : suspended) {
             double after = (data.getMemoryUsed() + p.getMemoryRequired()) * 100.0 / Memory.TOTAL;
-            if (after <= 90) {
+            // Guard B: resume only if memory stays <= 90% (no swap in / swap out loop).
+            // Exception: if memory is empty, always resume, so every process finishes.
+            if (after <= 90 || data.getMemoryUsed() == 0) {
                 double before = data.getMemoryUtilization();
                 if (data.resume(p)) {
                     printIntervention(time, before, "Swap in", p, "Suspended", "Ready");

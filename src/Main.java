@@ -197,7 +197,8 @@ public class Main {
 
     static void startGantt(String name, int time) {
         int last = ganttNames.size() - 1;
-        if (name.equals("IDLE") && last >= 0 && ganttNames.get(last).equals("IDLE") && ganttEnds.get(last) == time) {
+        // same process (or IDLE) continues right after itself: extend the last block
+        if (last >= 0 && ganttNames.get(last).equals(name) && ganttEnds.get(last) == time) {
             return;
         }
         ganttNames.add(name);
