@@ -11,6 +11,8 @@ public class Main {
 
     static SharedData data;
     static int algorithm;
+    static boolean mediumEnabled;
+    static Scanner in = new Scanner(System.in);
 
     static ArrayList<String> ganttNames = new ArrayList<>();
     static ArrayList<Integer> ganttStarts = new ArrayList<>();
@@ -23,17 +25,27 @@ public class Main {
         }
 
         algorithm = askAlgorithm();
+        mediumEnabled = askMediumTerm();
 
         data = new SharedData();
         Thread t1 = new Thread(new JobReader(file, data));
         Thread t2 = new Thread(new LongTermScheduler(data));
+        Thread t3 = new Thread(new MediumTermScheduler(data));
         t1.start();
         t2.start();
+        if (mediumEnabled) {
+            t3.start();
+        } else {
+            data.stopMediumTerm();
+        }
 
         runSimulation();
 
         t1.join();
         t2.join();
+        if (mediumEnabled) {
+            t3.join();
+        }
 
         printGantt();
         printTable();
@@ -42,8 +54,21 @@ public class Main {
         }
     }
 
+    static boolean askMediumTerm() {
+        while (true) {
+            System.out.print("Enable the medium-term scheduler? (y/n): ");
+            String line = in.nextLine().trim().toLowerCase();
+            if (line.equals("y") || line.equals("yes")) {
+                return true;
+            }
+            if (line.equals("n") || line.equals("no")) {
+                return false;
+            }
+            System.out.println("Invalid choice, try again.");
+        }
+    }
+
     static int askAlgorithm() {
-        Scanner in = new Scanner(System.in);
         int choice = 0;
         while (choice < 1 || choice > 3) {
             System.out.println("Choose the CPU scheduling algorithm:");
@@ -70,7 +95,8 @@ public class Main {
         int quantumUsed = 0;
 
         while (true) {
-            data.syncLongTerm();
+            data.runLongTerm();
+            data.runMediumTerm();
             if (data.allFinished()) {
                 break;
             }
@@ -186,6 +212,10 @@ public class Main {
 
     static void printGantt() {
         System.out.println();
+        if (ganttNames.isEmpty()) {
+            System.out.println("No processes were executed.");
+            return;
+        }
         System.out.println("Gantt Chart:");
         String bars = "";
         String times = "";
@@ -203,6 +233,9 @@ public class Main {
         System.out.println();
         System.out.println("ID\tBurst\tStart\tEnd\tWaiting\tTurnaround");
         List<PCB> all = data.getAllProcesses();
+        if (all.isEmpty()) {
+            return;
+        }
         double totalWaiting = 0;
         double totalTurnaround = 0;
         for (PCB p : all) {
