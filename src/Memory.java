@@ -1,21 +1,24 @@
 public class Memory {
     public static final int TOTAL = 2048;
-    private int used;
+    private int used = 0;
 
-    public boolean canFit(int mb) {
-        return mb <= TOTAL - used;
+    public boolean canFit(int size) {
+        return used + size <= TOTAL;
     }
 
-    public boolean allocate(int mb) {
-        if (!canFit(mb)) {
-            return false;
+    public boolean allocate(int size) {
+        if (canFit(size)) {
+            used = used + size;
+            return true;
         }
-        used += mb;
-        return true;
+        return false;
     }
 
-    public void release(int mb) {
-        used = Math.max(0, used - mb);
+    public void release(int size) {
+        used = used - size;
+        if (used < 0) {
+            used = 0;
+        }
     }
 
     public int getUsed() {
@@ -27,6 +30,6 @@ public class Memory {
     }
 
     public double getUtilization() {
-        return used * 100.0 / TOTAL;
+        return (used * 100.0) / TOTAL;
     }
 }
