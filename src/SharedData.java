@@ -1,18 +1,20 @@
 import java.util.ArrayList;
 import java.util.LinkedList;
-import java.util.List;
 
 public class SharedData {
-    private final Memory memory = new Memory();
-    private final LinkedList<PCB> jobQueue = new LinkedList<>();
-    private final LinkedList<PCB> readyQueue = new LinkedList<>();
-    private final LinkedList<PCB> suspendQueue = new LinkedList<>();
-    private final List<PCB> allProcesses = new ArrayList<>();
-    private final List<PCB> terminated = new ArrayList<>();
-    private boolean loadingDone;
-    private int clock;
-    private int requestedTick = -1;
-    private int longTermTick = -1;
+    private Memory memory = new Memory();
+    private LinkedList<PCB> jobQueue = new LinkedList<>();
+    private LinkedList<PCB> readyQueue = new LinkedList<>();
+    private LinkedList<PCB> suspendQueue = new LinkedList<>();
+    private ArrayList<PCB> allProcesses = new ArrayList<>();
+    private ArrayList<PCB> finished = new ArrayList<>();
+    private boolean loadingDone = false;
+    private int clock = 0;
+
+    private int longTermWanted = -1;
+    private int longTermDone = -1;
+    private int mediumTermWanted = -1;
+    private int mediumTermDone = -1;
 
     public synchronized void addJob(PCB p) {
         p.setState(State.NEW);
@@ -26,11 +28,7 @@ public class SharedData {
         notifyAll();
     }
 
-    public synchronized boolean isLoadingDone() {
-        return loadingDone;
-    }
-
-    public synchronized void awaitLoading() throws InterruptedException {
+    public synchronized void waitForLoading() throws InterruptedException {
         while (!loadingDone) {
             wait();
         }
@@ -45,41 +43,69 @@ public class SharedData {
         notifyAll();
     }
 
-    public synchronized void syncLongTerm() throws InterruptedException {
-        requestedTick = clock;
+    public synchronized void runLongTerm() throws InterruptedException {
+        longTermWanted = clock;
         notifyAll();
-        while (longTermTick < clock) {
+        while (longTermDone < clock) {
             wait();
         }
     }
 
-    public synchronized int awaitNextTick(int lastTick) throws InterruptedException {
-        while (requestedTick <= lastTick) {
+    public synchronized int waitLongTermTurn(int lastTime) throws InterruptedException {
+        while (longTermWanted <= lastTime) {
             wait();
         }
-        return requestedTick;
+        return longTermWanted;
     }
 
-    public synchronized void markLongTermDone(int tick) {
-        longTermTick = tick;
+    public synchronized void longTermFinishedTime(int time) {
+        longTermDone = time;
         notifyAll();
     }
 
-    public synchronized void finishLongTerm() {
-        longTermTick = Integer.MAX_VALUE;
+    public synchronized void stopLongTerm() {
+        longTermDone = Integer.MAX_VALUE;
         notifyAll();
     }
 
-    public synchronized PCB peekNextJob() {
+    public synchronized void runMediumTerm() throws InterruptedException {
+        mediumTermWanted = clock;
+        notifyAll();
+        while (mediumTermDone < clock) {
+            wait();
+        }
+    }
+
+    public synchronized int waitMediumTermTurn(int lastTime) throws InterruptedException {
+        while (mediumTermWanted <= lastTime) {
+            wait();
+        }
+        return mediumTermWanted;
+    }
+
+    public synchronized void mediumTermFinishedTime(int time) {
+        mediumTermDone = time;
+        notifyAll();
+    }
+
+    public synchronized void stopMediumTerm() {
+        mediumTermDone = Integer.MAX_VALUE;
+        notifyAll();
+    }
+
+    public synchronized PCB firstJob() {
         return jobQueue.peek();
     }
 
-    public synchronized PCB admitNextJob() {
+    public synchronized PCB loadNextJob() {
         PCB next = jobQueue.peek();
-        if (next == null || !memory.allocate(next.getMemoryRequired())) {
+        if (next == null) {
             return null;
         }
-        jobQueue.poll();
+        if (!memory.allocate(next.getMemoryRequired())) {
+            return null;
+        }
+        jobQueue.remove();
         addToReady(next);
         return next;
     }
@@ -90,10 +116,6 @@ public class SharedData {
         p.setReadyEntryTime(clock);
         p.setReadyCountOnEntry(readyQueue.size());
         notifyAll();
-    }
-
-    public synchronized boolean removeFromReady(PCB p) {
-        return readyQueue.remove(p);
     }
 
     public synchronized boolean dispatch(PCB p) {
@@ -113,7 +135,7 @@ public class SharedData {
         p.setTurnaroundTime(clock - p.getArrivalTime());
         p.setWaitingTime(p.getTurnaroundTime() - p.getBurstTime());
         memory.release(p.getMemoryRequired());
-        terminated.add(p);
+        finished.add(p);
         notifyAll();
     }
 
@@ -129,45 +151,35 @@ public class SharedData {
     }
 
     public synchronized boolean resume(PCB p) {
-        if (!suspendQueue.contains(p) || !memory.canFit(p.getMemoryRequired())) {
+        if (!suspendQueue.contains(p)) {
+            return false;
+        }
+        if (!memory.allocate(p.getMemoryRequired())) {
             return false;
         }
         suspendQueue.remove(p);
-        memory.allocate(p.getMemoryRequired());
         addToReady(p);
         return true;
     }
 
-    public synchronized List<PCB> getReadySnapshot() {
+    public synchronized ArrayList<PCB> getReadySnapshot() {
         return new ArrayList<>(readyQueue);
     }
 
-    public synchronized List<PCB> getSuspendSnapshot() {
+    public synchronized ArrayList<PCB> getSuspendSnapshot() {
         return new ArrayList<>(suspendQueue);
     }
 
-    public synchronized List<PCB> getAllProcesses() {
+    public synchronized ArrayList<PCB> getAllProcesses() {
         return new ArrayList<>(allProcesses);
-    }
-
-    public synchronized List<PCB> getTerminated() {
-        return new ArrayList<>(terminated);
     }
 
     public synchronized boolean isJobQueueEmpty() {
         return jobQueue.isEmpty();
     }
 
-    public synchronized boolean isReadyEmpty() {
-        return readyQueue.isEmpty();
-    }
-
-    public synchronized boolean isSuspendEmpty() {
-        return suspendQueue.isEmpty();
-    }
-
     public synchronized boolean allFinished() {
-        return loadingDone && terminated.size() == allProcesses.size();
+        return loadingDone && finished.size() == allProcesses.size();
     }
 
     public synchronized int getMemoryUsed() {
