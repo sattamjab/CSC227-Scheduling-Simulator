@@ -1,9 +1,9 @@
 public class PCB {
-    private final int id;
-    private final int burstTime;
-    private final int originalPriority;
-    private final int memoryRequired;
-    private final int arrivalTime;
+    private int id;
+    private int burstTime;
+    private int originalPriority;
+    private int memoryRequired;
+    private int arrivalTime;
     private int priority;
     private State state;
     private int remainingTime;
