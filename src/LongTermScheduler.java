@@ -1,38 +1,40 @@
 public class LongTermScheduler implements Runnable {
-    private final SharedData data;
-    private int lastBlockedId = -1;
+    private SharedData data;
+    private int lastWaitingId = -1;
 
     public LongTermScheduler(SharedData data) {
         this.data = data;
     }
 
-    @Override
     public void run() {
         try {
-            data.awaitLoading();
-            int tick = -1;
+            data.waitForLoading();
+            int time = -1;
             while (true) {
-                tick = data.awaitNextTick(tick);
-                PCB p;
-                while ((p = data.admitNextJob()) != null) {
+                time = data.waitLongTermTurn(time);
+
+                PCB p = data.loadNextJob();
+                while (p != null) {
                     System.out.printf("[Time %d ms] Long-Term Scheduler: Process %d loaded into Ready Queue (%d MB), memory utilization: %.2f%%%n",
-                            tick, p.getId(), p.getMemoryRequired(), data.getMemoryUtilization());
+                            time, p.getId(), p.getMemoryRequired(), data.getMemoryUtilization());
+                    p = data.loadNextJob();
                 }
+
                 if (data.isJobQueueEmpty()) {
-                    data.finishLongTerm();
+                    data.stopLongTerm();
                     break;
                 }
-                PCB blocked = data.peekNextJob();
-                if (blocked != null && blocked.getId() != lastBlockedId) {
-                    lastBlockedId = blocked.getId();
+
+                PCB first = data.firstJob();
+                if (first.getId() != lastWaitingId) {
+                    lastWaitingId = first.getId();
                     System.out.printf("[Time %d ms] Long-Term Scheduler: Process %d waiting for memory (needs %d MB, free %d MB)%n",
-                            tick, blocked.getId(), blocked.getMemoryRequired(), data.getMemoryFree());
+                            time, first.getId(), first.getMemoryRequired(), data.getMemoryFree());
                 }
-                data.markLongTermDone(tick);
+                data.longTermFinishedTime(time);
             }
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            data.finishLongTerm();
+            data.stopLongTerm();
         }
     }
 }
